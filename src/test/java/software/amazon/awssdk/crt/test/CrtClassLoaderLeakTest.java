@@ -8,14 +8,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -26,7 +24,7 @@ import software.amazon.awssdk.crt.CRT;
 
 /**
  * A class loader that loaded aws-crt must be collectable once every CRT resource it created is closed and
- * {@link CRT#releaseShutdownRef()} has brought the shutdown ref count to 0.
+ * {@link CRT#releaseShutdownHook()} has been called.
  *
  * Runs in a child JVM, which loads CRT into a fresh URLClassLoader the way a servlet container loads a web
  * application, and reports through its exit code whether that loader was collected.
@@ -47,11 +45,6 @@ public class CrtClassLoaderLeakTest extends CrtTestFixture {
 
         List<String> command = new ArrayList<>();
         command.add(Paths.get(System.getProperty("java.home"), "bin", "java").toString());
-        if (!System.getProperty("java.specification.version").startsWith("1.")) {
-            // Child removes CRT's shutdown hook by reflection so that only native references are tested.
-            command.add("--add-opens");
-            command.add("java.base/java.lang=ALL-UNNAMED");
-        }
         for (String name : System.getProperties().stringPropertyNames()) {
             if (name.startsWith("aws.crt.")) {
                 command.add("-D" + name + "=" + System.getProperty(name));
@@ -72,13 +65,13 @@ public class CrtClassLoaderLeakTest extends CrtTestFixture {
             case COLLECTED:
                 return;
             case LEAKED_WITHOUT_IO_RESOURCE:
-                Assert.fail("Class loader that only loaded CRT was not collected; the test itself holds it:\n"
-                        + output.get());
+                Assert.fail("Class loader that only loaded CRT was not collected after CRT.releaseShutdownHook();"
+                        + " check that it removes the JVM shutdown hook:\n" + output.get());
             case LEAKED_AFTER_IO_RESOURCE:
                 Assert.fail("Class loader not collected after EventLoopGroup, HostResolver and ClientBootstrap were"
-                        + " closed, CrtResource.waitForNoResources() returned and CRT.releaseShutdownRef() ran;"
-                        + " the JNI global class references cached by aws_cache_jni_ids()"
-                        + " (src/native/java_class_ids.c) are never deleted:\n" + output.get());
+                        + " closed and CRT.releaseShutdownHook() ran; check that it deletes the JNI global class"
+                        + " references cached by aws_cache_jni_ids() (src/native/java_class_ids.c):\n"
+                        + output.get());
             default:
                 Assert.fail("Child JVM exited with " + child.exitValue() + ":\n" + output.get());
         }
@@ -137,13 +130,8 @@ public class CrtClassLoaderLeakTest extends CrtTestFixture {
                 cb.close();
                 hr.close();
                 elg.close();
-                Class.forName("software.amazon.awssdk.crt.CrtResource", true, loader)
-                        .getMethod("waitForNoResources")
-                        .invoke(null);
             }
-            // Do now what CRT's shutdown hook does at JVM exit, and remove the hook so it cannot hold the loader.
-            removeShutdownHooksLoadedBy(loader);
-            crt.getMethod("releaseShutdownRef").invoke(null);
+            crt.getMethod("releaseShutdownHook").invoke(null);
             return new WeakReference<>(loader);
         }
 
@@ -153,22 +141,6 @@ public class CrtClassLoaderLeakTest extends CrtTestFixture {
                 Thread.sleep(50);
             }
             return loader.get() == null;
-        }
-
-        @SuppressWarnings("unchecked")
-        private static void removeShutdownHooksLoadedBy(ClassLoader loader) throws Exception {
-            Class<?> hooksClass = Class.forName("java.lang.ApplicationShutdownHooks");
-            Field field = hooksClass.getDeclaredField("hooks");
-            field.setAccessible(true);
-            List<Thread> hooks;
-            synchronized (hooksClass) {
-                hooks = new ArrayList<>(((Map<Thread, Thread>) field.get(null)).keySet());
-            }
-            for (Thread hook : hooks) {
-                if (hook.getClass().getClassLoader() == loader) {
-                    Runtime.getRuntime().removeShutdownHook(hook);
-                }
-            }
         }
     }
 }

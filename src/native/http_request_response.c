@@ -739,6 +739,7 @@ JNIEXPORT void JNICALL Java_software_amazon_awssdk_crt_http_HttpStreamBase_httpS
     binding->java_http_stream_base = (*env)->NewGlobalRef(env, j_http_stream_base);
     if (aws_http_stream_activate(stream)) {
         (*env)->DeleteGlobalRef(env, binding->java_http_stream_base);
+        binding->java_http_stream_base = NULL;
         aws_jni_throw_runtime_exception(
             env, "HttpStream activate failed with error %s\n", aws_error_str(aws_last_error()));
     }

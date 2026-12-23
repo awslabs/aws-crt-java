@@ -22,11 +22,20 @@ env:
   AWS_DEFAULT_REGION: us-east-1
   AWS_REGION: us-east-1
   AWS_DEVICE_FARM_REGION: us-west-2 # Device Farm only available in us-west-2 region
+  MACOS_OLD: macos-15
 
 permissions:
   id-token: write # This is required for requesting the JWT
 
 jobs:
+  # runs-on and matrix cannot read env, so publish the macOS runner name as an output
+  runners:
+    runs-on: ubuntu-24.04 # latest
+    outputs:
+      macos_old: ${{ env.MACOS_OLD }}
+    steps:
+    - run: echo "macOS runners set"
+
   linux-compat:
     runs-on: ubuntu-24.04 # latest
     strategy:
@@ -203,7 +212,12 @@ jobs:
         python builder.pyz build -p ${{ env.PACKAGE_NAME }} downstream
 
   macos:
-    runs-on: macos-15 #latest
+    needs: runners
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ["${{ needs.runners.outputs.macos_old }}", macos-latest]
     steps:
     - uses: aws-actions/configure-aws-credentials@v4
       with:
@@ -220,46 +234,14 @@ jobs:
         ./builder build -p ${{ env.PACKAGE_NAME }} --spec=downstream
         python3 codebuild/macos_compatibility_check.py
 
-  macos-x64:
-    runs-on: macos-15-large #latest
-    steps:
-    - uses: aws-actions/configure-aws-credentials@v4
-      with:
-        role-to-assume: ${{ env.CRT_CI_ROLE }}
-        aws-region: ${{ env.AWS_DEFAULT_REGION }}
-    - name: Checkout Sources
-      uses: actions/checkout@v4
-      with:
-        submodules: true
-    - name: Build ${{ env.PACKAGE_NAME }} + consumers
-      run: |
-        python3 -c "from urllib.request import urlretrieve; urlretrieve('${{ env.BUILDER_HOST }}/${{ env.BUILDER_SOURCE }}/${{ env.BUILDER_VERSION }}/builder.pyz?run=${{ env.RUN }}', 'builder')"
-        chmod a+x builder
-        ./builder build -p ${{ env.PACKAGE_NAME }} --spec=downstream
-        python3 codebuild/macos_compatibility_check.py
 
   macos-s2n:
-    runs-on: macos-15 #latest
-    env:
-      AWS_CRT_USE_NON_FIPS_TLS_13: 1
-    steps:
-    - uses: aws-actions/configure-aws-credentials@v4
-      with:
-        role-to-assume: ${{ env.CRT_CI_ROLE }}
-        aws-region: ${{ env.AWS_DEFAULT_REGION }}
-    - name: Checkout Sources
-      uses: actions/checkout@v4
-      with:
-        submodules: true
-    - name: Build ${{ env.PACKAGE_NAME }} + consumers
-      run: |
-        python3 -c "from urllib.request import urlretrieve; urlretrieve('${{ env.BUILDER_HOST }}/${{ env.BUILDER_SOURCE }}/${{ env.BUILDER_VERSION }}/builder.pyz?run=${{ env.RUN }}', 'builder')"
-        chmod a+x builder
-        ./builder build -p ${{ env.PACKAGE_NAME }} --spec=downstream
-        python3 codebuild/macos_compatibility_check.py
-
-  macos-x64-s2n:
-    runs-on: macos-15-large #latest
+    needs: runners
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ["${{ needs.runners.outputs.macos_old }}", macos-latest]
     env:
       AWS_CRT_USE_NON_FIPS_TLS_13: 1
     steps:

@@ -8,6 +8,17 @@
 #include <aws/common/assert.h>
 #include <aws/common/thread.h>
 
+/* Every global ref created below, deleted by aws_uncache_jni_ids(). */
+static jobject s_cached_global_refs[128];
+static size_t s_cached_global_ref_count;
+
+static jobject s_new_cached_global_ref(JNIEnv *env, jobject obj) {
+    AWS_FATAL_ASSERT(s_cached_global_ref_count < AWS_ARRAY_SIZE(s_cached_global_refs));
+    jobject ref = (*env)->NewGlobalRef(env, obj);
+    s_cached_global_refs[s_cached_global_ref_count++] = ref;
+    return ref;
+}
+
 struct java_http_request_body_stream_properties http_request_body_stream_properties;
 
 static void s_cache_http_request_body_stream(JNIEnv *env) {
@@ -31,7 +42,7 @@ static void s_cache_aws_signing_config(JNIEnv *env) {
     jclass aws_signing_config_class =
         (*env)->FindClass(env, "software/amazon/awssdk/crt/auth/signing/AwsSigningConfig");
     AWS_FATAL_ASSERT(aws_signing_config_class);
-    aws_signing_config_properties.aws_signing_config_class = (*env)->NewGlobalRef(env, aws_signing_config_class);
+    aws_signing_config_properties.aws_signing_config_class = s_new_cached_global_ref(env, aws_signing_config_class);
 
     aws_signing_config_properties.algorithm_field_id =
         (*env)->GetFieldID(env, aws_signing_config_class, "algorithm", "I");
@@ -97,7 +108,7 @@ struct java_predicate_properties predicate_properties;
 static void s_cache_predicate(JNIEnv *env) {
     jclass predicate_class = (*env)->FindClass(env, "java/util/function/Predicate");
     AWS_FATAL_ASSERT(predicate_class);
-    predicate_properties.predicate_class = (*env)->NewGlobalRef(env, predicate_class);
+    predicate_properties.predicate_class = s_new_cached_global_ref(env, predicate_class);
 
     predicate_properties.test_method_id = (*env)->GetMethodID(env, predicate_class, "test", "(Ljava/lang/Object;)Z");
     AWS_FATAL_ASSERT(predicate_properties.test_method_id);
@@ -108,7 +119,7 @@ struct java_boxed_long_properties boxed_long_properties;
 static void s_cache_boxed_long(JNIEnv *env) {
     jclass boxed_long_class = (*env)->FindClass(env, "java/lang/Long");
     AWS_FATAL_ASSERT(boxed_long_class);
-    boxed_long_properties.long_class = (*env)->NewGlobalRef(env, boxed_long_class);
+    boxed_long_properties.long_class = s_new_cached_global_ref(env, boxed_long_class);
 
     boxed_long_properties.constructor = (*env)->GetMethodID(env, boxed_long_class, "<init>", "(J)V");
     AWS_FATAL_ASSERT(boxed_long_properties.constructor);
@@ -122,7 +133,7 @@ struct java_http_request_properties http_request_properties;
 static void s_cache_http_request(JNIEnv *env) {
     jclass http_request_class = (*env)->FindClass(env, "software/amazon/awssdk/crt/http/HttpRequest");
     AWS_FATAL_ASSERT(http_request_class);
-    http_request_properties.http_request_class = (*env)->NewGlobalRef(env, http_request_class);
+    http_request_properties.http_request_class = s_new_cached_global_ref(env, http_request_class);
 
     http_request_properties.constructor_method_id = (*env)->GetMethodID(
         env,
@@ -201,7 +212,7 @@ struct java_mqtt_exception_properties mqtt_exception_properties;
 
 static void s_cache_mqtt_exception(JNIEnv *env) {
     mqtt_exception_properties.jni_mqtt_exception =
-        (*env)->NewGlobalRef(env, (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt/MqttException"));
+        s_new_cached_global_ref(env, (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt/MqttException"));
     AWS_FATAL_ASSERT(mqtt_exception_properties.jni_mqtt_exception);
 
     mqtt_exception_properties.jni_constructor =
@@ -214,7 +225,7 @@ struct java_mqtt_connection_operation_statistics_properties mqtt_connection_oper
 static void s_cache_mqtt_client_connection_operation_statistics(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt/MqttClientConnectionOperationStatistics");
     AWS_FATAL_ASSERT(cls);
-    mqtt_connection_operation_statistics_properties.statistics_class = (*env)->NewGlobalRef(env, cls);
+    mqtt_connection_operation_statistics_properties.statistics_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt_connection_operation_statistics_properties.statistics_class);
     // Functions
     mqtt_connection_operation_statistics_properties.statistics_constructor_id =
@@ -243,7 +254,7 @@ static void s_cache_byte_buffer(JNIEnv *env) {
 
     // FindClass() returns local JNI references that become eligible for GC once this native method returns to Java.
     // Call NewGlobalRef() so that this class reference doesn't get Garbage collected.
-    byte_buffer_properties.cls = (*env)->NewGlobalRef(env, cls);
+    byte_buffer_properties.cls = s_new_cached_global_ref(env, cls);
 
     byte_buffer_properties.get_capacity = (*env)->GetMethodID(env, cls, "capacity", "()I");
     AWS_FATAL_ASSERT(byte_buffer_properties.get_capacity);
@@ -291,7 +302,7 @@ static void s_cache_credentials(JNIEnv *env) {
     credentials_properties.credentials_class =
         (*env)->FindClass(env, "software/amazon/awssdk/crt/auth/credentials/Credentials");
     AWS_FATAL_ASSERT(credentials_properties.credentials_class);
-    credentials_properties.credentials_class = (*env)->NewGlobalRef(env, credentials_properties.credentials_class);
+    credentials_properties.credentials_class = s_new_cached_global_ref(env, credentials_properties.credentials_class);
 
     credentials_properties.constructor_method_id =
         (*env)->GetMethodID(env, credentials_properties.credentials_class, "<init>", "()V");
@@ -400,7 +411,7 @@ struct java_tls_key_operation_properties tls_key_operation_properties;
 static void s_cache_tls_key_operation(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/io/TlsKeyOperation");
     AWS_FATAL_ASSERT(cls);
-    tls_key_operation_properties.cls = (*env)->NewGlobalRef(env, cls);
+    tls_key_operation_properties.cls = s_new_cached_global_ref(env, cls);
 
     tls_key_operation_properties.constructor = (*env)->GetMethodID(env, cls, "<init>", "(J[BIII)V");
     AWS_FATAL_ASSERT(tls_key_operation_properties.constructor);
@@ -469,7 +480,7 @@ struct java_http_client_connection_properties http_client_connection_properties;
 static void s_cache_http_client_connection(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/http/HttpClientConnection");
     AWS_FATAL_ASSERT(cls);
-    http_client_connection_properties.http_client_connection_class = (*env)->NewGlobalRef(env, cls);
+    http_client_connection_properties.http_client_connection_class = s_new_cached_global_ref(env, cls);
 
     http_client_connection_properties.on_connection_acquired_method_id =
         (*env)->GetStaticMethodID(env, cls, "onConnectionAcquired", "(Ljava/util/concurrent/CompletableFuture;JI)V");
@@ -481,7 +492,7 @@ struct java_http_stream_properties http_stream_properties;
 static void s_cache_http_stream(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/http/HttpStream");
     AWS_FATAL_ASSERT(cls);
-    http_stream_properties.stream_class = (*env)->NewGlobalRef(env, cls);
+    http_stream_properties.stream_class = s_new_cached_global_ref(env, cls);
 
     http_stream_properties.constructor = (*env)->GetMethodID(env, cls, "<init>", "(J)V");
     AWS_FATAL_ASSERT(http_stream_properties.constructor);
@@ -495,7 +506,7 @@ struct java_http2_stream_properties http2_stream_properties;
 static void s_cache_http2_stream(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/http/Http2Stream");
     AWS_FATAL_ASSERT(cls);
-    http2_stream_properties.stream_class = (*env)->NewGlobalRef(env, cls);
+    http2_stream_properties.stream_class = s_new_cached_global_ref(env, cls);
 
     http2_stream_properties.constructor = (*env)->GetMethodID(env, cls, "<init>", "(J)V");
     AWS_FATAL_ASSERT(http2_stream_properties.constructor);
@@ -559,7 +570,7 @@ struct java_http_stream_metrics_properties http_stream_metrics_properties;
 static void s_cache_http_stream_metrics_properties(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/http/HttpStreamMetrics");
     AWS_FATAL_ASSERT(cls);
-    http_stream_metrics_properties.http_stream_metrics_class = (*env)->NewGlobalRef(env, cls);
+    http_stream_metrics_properties.http_stream_metrics_class = s_new_cached_global_ref(env, cls);
 
     http_stream_metrics_properties.constructor_id = (*env)->GetMethodID(env, cls, "<init>", "(JJJJJJI)V");
     AWS_FATAL_ASSERT(http_stream_metrics_properties.constructor_id);
@@ -583,7 +594,7 @@ static void s_cache_event_stream_server_listener_handler_properties(JNIEnv *env)
     AWS_FATAL_ASSERT(cls);
 
     event_stream_server_listener_handler_properties.connCls =
-        (*env)->NewGlobalRef(env, (*env)->FindClass(env, "software/amazon/awssdk/crt/eventstream/ServerConnection"));
+        s_new_cached_global_ref(env, (*env)->FindClass(env, "software/amazon/awssdk/crt/eventstream/ServerConnection"));
     AWS_FATAL_ASSERT(event_stream_server_listener_handler_properties.connCls);
 
     event_stream_server_listener_handler_properties.newConnConstructor =
@@ -608,7 +619,7 @@ static void s_cache_event_stream_server_connection_handler_properties(JNIEnv *en
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/eventstream/ServerConnectionHandler");
     AWS_FATAL_ASSERT(cls);
 
-    event_stream_server_connection_handler_properties.continuationCls = (*env)->NewGlobalRef(
+    event_stream_server_connection_handler_properties.continuationCls = s_new_cached_global_ref(
         env, (*env)->FindClass(env, "software/amazon/awssdk/crt/eventstream/ServerConnectionContinuation"));
     AWS_FATAL_ASSERT(event_stream_server_connection_handler_properties.continuationCls);
 
@@ -688,7 +699,7 @@ struct java_cpu_info_properties cpu_info_properties;
 
 static void s_cache_cpu_info_properties(JNIEnv *env) {
     cpu_info_properties.cpu_info_class =
-        (*env)->NewGlobalRef(env, (*env)->FindClass(env, "software/amazon/awssdk/crt/SystemInfo$CpuInfo"));
+        s_new_cached_global_ref(env, (*env)->FindClass(env, "software/amazon/awssdk/crt/SystemInfo$CpuInfo"));
     AWS_FATAL_ASSERT(cpu_info_properties.cpu_info_class);
 
     cpu_info_properties.cpu_info_constructor =
@@ -710,7 +721,7 @@ struct java_s3_meta_request_properties s3_meta_request_properties;
 static void s_cache_s3_meta_request_properties(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/s3/S3MetaRequest");
     AWS_FATAL_ASSERT(cls);
-    s3_meta_request_properties.s3_meta_request_class = (*env)->NewGlobalRef(env, cls);
+    s3_meta_request_properties.s3_meta_request_class = s_new_cached_global_ref(env, cls);
 
     s3_meta_request_properties.onShutdownComplete = (*env)->GetMethodID(env, cls, "onShutdownComplete", "()V");
     AWS_FATAL_ASSERT(s3_meta_request_properties.onShutdownComplete);
@@ -765,7 +776,7 @@ static void s_cache_s3_borrowed_buffer(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/s3/S3BorrowedBuffer");
     AWS_FATAL_ASSERT(cls);
     /* Global ref: NewObject constructs instances from event-loop threads. */
-    s3_borrowed_buffer_properties.s3_borrowed_buffer_class = (*env)->NewGlobalRef(env, cls);
+    s3_borrowed_buffer_properties.s3_borrowed_buffer_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(s3_borrowed_buffer_properties.s3_borrowed_buffer_class);
 
     s3_borrowed_buffer_properties.constructor = (*env)->GetMethodID(env, cls, "<init>", "(JLjava/nio/ByteBuffer;)V");
@@ -802,7 +813,7 @@ struct java_completable_future_properties completable_future_properties;
 static void s_cache_completable_future(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "java/util/concurrent/CompletableFuture");
     AWS_FATAL_ASSERT(cls);
-    completable_future_properties.completable_future_class = (*env)->NewGlobalRef(env, cls);
+    completable_future_properties.completable_future_class = s_new_cached_global_ref(env, cls);
 
     completable_future_properties.constructor_method_id = (*env)->GetMethodID(env, cls, "<init>", "()V");
     AWS_FATAL_ASSERT(completable_future_properties.constructor_method_id);
@@ -821,7 +832,7 @@ struct java_crt_runtime_exception_properties crt_runtime_exception_properties;
 static void s_cache_crt_runtime_exception(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/CrtRuntimeException");
     AWS_FATAL_ASSERT(cls);
-    crt_runtime_exception_properties.crt_runtime_exception_class = (*env)->NewGlobalRef(env, cls);
+    crt_runtime_exception_properties.crt_runtime_exception_class = s_new_cached_global_ref(env, cls);
 
     crt_runtime_exception_properties.constructor_method_id = (*env)->GetMethodID(env, cls, "<init>", "(I)V");
     AWS_FATAL_ASSERT(crt_runtime_exception_properties.constructor_method_id);
@@ -835,7 +846,7 @@ struct java_ecc_key_pair_properties ecc_key_pair_properties;
 static void s_cache_ecc_key_pair(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/cal/EccKeyPair");
     AWS_FATAL_ASSERT(cls);
-    ecc_key_pair_properties.ecc_key_pair_class = (*env)->NewGlobalRef(env, cls);
+    ecc_key_pair_properties.ecc_key_pair_class = s_new_cached_global_ref(env, cls);
 
     ecc_key_pair_properties.constructor = (*env)->GetMethodID(env, cls, "<init>", "(J)V");
     AWS_FATAL_ASSERT(ecc_key_pair_properties.constructor);
@@ -846,7 +857,7 @@ struct java_crt_properties crt_properties;
 static void s_cache_crt(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/CRT");
     AWS_FATAL_ASSERT(cls);
-    crt_properties.crt_class = (*env)->NewGlobalRef(env, cls);
+    crt_properties.crt_class = s_new_cached_global_ref(env, cls);
 
     crt_properties.test_jni_exception_method_id = (*env)->GetStaticMethodID(env, cls, "testJniException", "(Z)V");
     AWS_FATAL_ASSERT(crt_properties.test_jni_exception_method_id);
@@ -857,7 +868,7 @@ struct java_aws_signing_result_properties aws_signing_result_properties;
 static void s_cache_aws_signing_result(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/auth/signing/AwsSigningResult");
     AWS_FATAL_ASSERT(cls);
-    aws_signing_result_properties.aws_signing_result_class = (*env)->NewGlobalRef(env, cls);
+    aws_signing_result_properties.aws_signing_result_class = s_new_cached_global_ref(env, cls);
 
     aws_signing_result_properties.constructor = (*env)->GetMethodID(env, cls, "<init>", "()V");
     AWS_FATAL_ASSERT(aws_signing_result_properties.constructor);
@@ -875,7 +886,7 @@ struct java_http_header_properties http_header_properties;
 static void s_cache_http_header(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/http/HttpHeader");
     AWS_FATAL_ASSERT(cls);
-    http_header_properties.http_header_class = (*env)->NewGlobalRef(env, cls);
+    http_header_properties.http_header_class = s_new_cached_global_ref(env, cls);
 
     http_header_properties.constructor_method_id = (*env)->GetMethodID(env, cls, "<init>", "([B[B)V");
     AWS_FATAL_ASSERT(http_header_properties.constructor_method_id);
@@ -885,7 +896,7 @@ struct java_http_manager_metrics_properties http_manager_metrics_properties;
 static void s_cache_http_manager_metrics(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/http/HttpManagerMetrics");
     AWS_FATAL_ASSERT(cls);
-    http_manager_metrics_properties.http_manager_metrics_class = (*env)->NewGlobalRef(env, cls);
+    http_manager_metrics_properties.http_manager_metrics_class = s_new_cached_global_ref(env, cls);
 
     http_manager_metrics_properties.constructor_method_id = (*env)->GetMethodID(env, cls, "<init>", "(JJJ)V");
     AWS_FATAL_ASSERT(http_manager_metrics_properties.constructor_method_id);
@@ -899,7 +910,7 @@ static void s_cache_exponential_backoff_retry_options(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/io/ExponentialBackoffRetryOptions");
     AWS_FATAL_ASSERT(cls);
     exponential_backoff_retry_options_properties.exponential_backoff_retry_options_class =
-        (*env)->NewGlobalRef(env, cls);
+        s_new_cached_global_ref(env, cls);
 
     exponential_backoff_retry_options_properties.exponential_backoff_retry_options_constructor_method_id =
         (*env)->GetMethodID(
@@ -925,7 +936,7 @@ static void s_cache_exponential_backoff_retry_options(JNIEnv *env) {
     jclass jitter_mode_cls =
         (*env)->FindClass(env, "software/amazon/awssdk/crt/io/ExponentialBackoffRetryOptions$JitterMode");
     AWS_FATAL_ASSERT(jitter_mode_cls);
-    exponential_backoff_retry_options_properties.jitter_mode_class = (*env)->NewGlobalRef(env, jitter_mode_cls);
+    exponential_backoff_retry_options_properties.jitter_mode_class = s_new_cached_global_ref(env, jitter_mode_cls);
 
     exponential_backoff_retry_options_properties.jitter_mode_value_field_id =
         (*env)->GetFieldID(env, jitter_mode_cls, "value", "I");
@@ -940,7 +951,7 @@ static void s_cache_standard_retry_options(JNIEnv *env) {
 
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/io/StandardRetryOptions");
     AWS_FATAL_ASSERT(cls);
-    standard_retry_options_properties.standard_retry_options_class = (*env)->NewGlobalRef(env, cls);
+    standard_retry_options_properties.standard_retry_options_class = s_new_cached_global_ref(env, cls);
 
     standard_retry_options_properties.standard_retry_options_constructor_method_id =
         (*env)->GetMethodID(env, standard_retry_options_properties.standard_retry_options_class, "<init>", "()V");
@@ -961,7 +972,7 @@ static void s_cache_directory_traversal_handler(JNIEnv *env) {
 
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/io/DirectoryTraversalHandler");
     AWS_FATAL_ASSERT(cls);
-    directory_traversal_handler_properties.directory_traversal_handler_class = (*env)->NewGlobalRef(env, cls);
+    directory_traversal_handler_properties.directory_traversal_handler_class = s_new_cached_global_ref(env, cls);
 
     directory_traversal_handler_properties.on_directory_entry_method_id = (*env)->GetMethodID(
         env,
@@ -977,7 +988,7 @@ static void s_cache_directory_entry(JNIEnv *env) {
 
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/io/DirectoryEntry");
     AWS_FATAL_ASSERT(cls);
-    directory_entry_properties.directory_entry_class = (*env)->NewGlobalRef(env, cls);
+    directory_entry_properties.directory_entry_class = s_new_cached_global_ref(env, cls);
 
     directory_entry_properties.directory_entry_constructor_method_id =
         (*env)->GetMethodID(env, directory_entry_properties.directory_entry_class, "<init>", "()V");
@@ -1003,7 +1014,7 @@ static void s_cache_s3_meta_request_progress(JNIEnv *env) {
 
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/s3/S3MetaRequestProgress");
     AWS_FATAL_ASSERT(cls);
-    s3_meta_request_progress_properties.s3_meta_request_progress_class = (*env)->NewGlobalRef(env, cls);
+    s3_meta_request_progress_properties.s3_meta_request_progress_class = s_new_cached_global_ref(env, cls);
 
     s3_meta_request_progress_properties.s3_meta_request_progress_constructor_method_id =
         (*env)->GetMethodID(env, s3_meta_request_progress_properties.s3_meta_request_progress_class, "<init>", "()V");
@@ -1021,7 +1032,7 @@ static void s_cache_s3_request_metrics(JNIEnv *env) {
     AWS_FATAL_ASSERT(cls);
 
     // Store global reference to class
-    s3_request_metrics_properties.s3_request_metrics_class = (*env)->NewGlobalRef(env, cls);
+    s3_request_metrics_properties.s3_request_metrics_class = s_new_cached_global_ref(env, cls);
 
     // Get constructor method ID (signature: "()V" means no args, void return)
     s3_request_metrics_properties.s3_request_metrics_constructor_method_id =
@@ -1144,7 +1155,7 @@ static void s_cache_s3_tcp_keep_alive_options(JNIEnv *env) {
 
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/s3/S3TcpKeepAliveOptions");
     AWS_FATAL_ASSERT(cls);
-    s3_tcp_keep_alive_options_properties.s3_tcp_keep_alive_options_class = (*env)->NewGlobalRef(env, cls);
+    s3_tcp_keep_alive_options_properties.s3_tcp_keep_alive_options_class = s_new_cached_global_ref(env, cls);
 
     s3_tcp_keep_alive_options_properties.s3_tcp_keep_alive_options_constructor_method_id =
         (*env)->GetMethodID(env, s3_tcp_keep_alive_options_properties.s3_tcp_keep_alive_options_class, "<init>", "()V");
@@ -1164,7 +1175,7 @@ struct java_aws_s3_meta_request_resume_token s3_meta_request_resume_token_proper
 static void s_cache_s3_meta_request_resume_token(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/s3/ResumeToken");
     AWS_FATAL_ASSERT(cls);
-    s3_meta_request_resume_token_properties.s3_meta_request_resume_token_class = (*env)->NewGlobalRef(env, cls);
+    s3_meta_request_resume_token_properties.s3_meta_request_resume_token_class = s_new_cached_global_ref(env, cls);
 
     s3_meta_request_resume_token_properties.s3_meta_request_resume_token_constructor_method_id = (*env)->GetMethodID(
         env, s3_meta_request_resume_token_properties.s3_meta_request_resume_token_class, "<init>", "()V");
@@ -1219,7 +1230,7 @@ static void s_cache_mqtt5_connack_packet(JNIEnv *env) {
 
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/packets/ConnAckPacket");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_connack_packet_properties.connack_packet_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_connack_packet_properties.connack_packet_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_connack_packet_properties.connack_packet_class);
 
     // Functions
@@ -1306,7 +1317,7 @@ struct java_aws_mqtt5_connect_reason_code_properties mqtt5_connect_reason_code_p
 static void s_cache_mqtt5_connect_reason_code(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/packets/ConnAckPacket$ConnectReasonCode");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_connect_reason_code_properties.reason_code_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_connect_reason_code_properties.reason_code_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_connect_reason_code_properties.reason_code_class);
     // Functions
     mqtt5_connect_reason_code_properties.code_get_value_id =
@@ -1326,7 +1337,7 @@ struct java_aws_mqtt5_connect_packet_properties mqtt5_connect_packet_properties;
 static void s_cache_mqtt5_connect_packet(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/packets/ConnectPacket");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_connect_packet_properties.connect_packet_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_connect_packet_properties.connect_packet_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_connect_packet_properties.connect_packet_class);
     // Field IDs
     mqtt5_connect_packet_properties.connect_keep_alive_interval_seconds_field_id = (*env)->GetFieldID(
@@ -1375,7 +1386,7 @@ struct java_aws_mqtt5_disconnect_packet_properties mqtt5_disconnect_packet_prope
 static void s_cache_mqtt5_disconnect_packet(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/packets/DisconnectPacket");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_disconnect_packet_properties.disconnect_packet_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_disconnect_packet_properties.disconnect_packet_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_disconnect_packet_properties.disconnect_packet_class);
     // Functions
     mqtt5_disconnect_packet_properties.disconnect_constructor_id =
@@ -1420,7 +1431,7 @@ static void s_cache_mqtt5_disconnect_reason_code(JNIEnv *env) {
     jclass cls =
         (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/packets/DisconnectPacket$DisconnectReasonCode");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_disconnect_reason_code_properties.reason_code_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_disconnect_reason_code_properties.reason_code_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_disconnect_reason_code_properties.reason_code_class);
     // Functions
     mqtt5_disconnect_reason_code_properties.code_get_value_id =
@@ -1440,7 +1451,7 @@ struct java_aws_mqtt5_puback_packet_properties mqtt5_puback_packet_properties;
 static void s_cache_mqtt5_puback_packet(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/packets/PubAckPacket");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_puback_packet_properties.puback_packet_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_puback_packet_properties.puback_packet_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_puback_packet_properties.puback_packet_class);
     // Functions
     mqtt5_puback_packet_properties.puback_constructor_id =
@@ -1469,7 +1480,7 @@ struct java_aws_mqtt5_puback_reason_code_properties mqtt5_puback_reason_code_pro
 static void s_cache_mqtt5_puback_reason_code(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/packets/PubAckPacket$PubAckReasonCode");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_puback_reason_code_properties.reason_code_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_puback_reason_code_properties.reason_code_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_puback_reason_code_properties.reason_code_class);
     // Functions
     mqtt5_puback_reason_code_properties.code_get_value_id =
@@ -1489,7 +1500,7 @@ struct java_aws_mqtt5_publish_packet_properties mqtt5_publish_packet_properties;
 static void s_cache_mqtt5_publish_packet(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/packets/PublishPacket");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_publish_packet_properties.publish_packet_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_publish_packet_properties.publish_packet_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_publish_packet_properties.publish_packet_class);
     // Functions
     mqtt5_publish_packet_properties.publish_constructor_id =
@@ -1567,7 +1578,7 @@ static void s_cache_mqtt5_payload_format_indicator(JNIEnv *env) {
     jclass cls =
         (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/packets/PublishPacket$PayloadFormatIndicator");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_payload_format_indicator_properties.payload_format_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_payload_format_indicator_properties.payload_format_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_payload_format_indicator_properties.payload_format_class);
     // Functions
     mqtt5_payload_format_indicator_properties.format_get_value_id =
@@ -1587,7 +1598,7 @@ struct java_aws_mqtt5_negotiated_settings_properties mqtt5_negotiated_settings_p
 static void s_cache_mqtt5_negotiated_settings(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/NegotiatedSettings");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_negotiated_settings_properties.negotiated_settings_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_negotiated_settings_properties.negotiated_settings_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_negotiated_settings_properties.negotiated_settings_class);
     // Functions
     mqtt5_negotiated_settings_properties.negotiated_settings_constructor_id =
@@ -1657,7 +1668,7 @@ struct java_aws_http_proxy_options_properties http_proxy_options_properties;
 static void s_cache_http_proxy_options(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/http/HttpProxyOptions");
     AWS_FATAL_ASSERT(cls);
-    http_proxy_options_properties.http_proxy_options_class = (*env)->NewGlobalRef(env, cls);
+    http_proxy_options_properties.http_proxy_options_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(http_proxy_options_properties.http_proxy_options_class);
     // Functions
     http_proxy_options_properties.proxy_get_connection_type_id = (*env)->GetMethodID(
@@ -1703,7 +1714,7 @@ struct java_aws_http_proxy_connection_type_properties http_proxy_connection_type
 static void s_cache_http_proxy_connection_type(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/http/HttpProxyOptions$HttpProxyConnectionType");
     AWS_FATAL_ASSERT(cls);
-    http_proxy_connection_type_properties.http_proxy_connection_type_class = (*env)->NewGlobalRef(env, cls);
+    http_proxy_connection_type_properties.http_proxy_connection_type_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(http_proxy_connection_type_properties.http_proxy_connection_type_class);
     // Functions
     http_proxy_connection_type_properties.proxy_get_value_id = (*env)->GetMethodID(
@@ -1716,7 +1727,7 @@ struct java_aws_http_proxy_authorization_type_properties http_proxy_authorizatio
 static void s_cache_http_proxy_authorization_type(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/http/HttpProxyOptions$HttpProxyAuthorizationType");
     AWS_FATAL_ASSERT(cls);
-    http_proxy_authorization_type_properties.http_proxy_authorization_type_class = (*env)->NewGlobalRef(env, cls);
+    http_proxy_authorization_type_properties.http_proxy_authorization_type_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(http_proxy_authorization_type_properties.http_proxy_authorization_type_class);
     // Functions
     http_proxy_authorization_type_properties.proxy_get_value_id = (*env)->GetMethodID(
@@ -1729,7 +1740,7 @@ struct java_aws_mqtt5_client_options_properties mqtt5_client_options_properties;
 static void s_cache_mqtt5_client_options(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/Mqtt5ClientOptions");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_client_options_properties.client_options_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_client_options_properties.client_options_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_client_options_properties.client_options_class);
     // Functions
     mqtt5_client_options_properties.options_get_bootstrap_id = (*env)->GetMethodID(
@@ -1865,7 +1876,7 @@ struct java_aws_mqtt5_topic_aliasing_options_properties mqtt5_topic_aliasing_opt
 static void s_cache_topic_aliasing_options(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/TopicAliasingOptions");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_topic_aliasing_options_properties.mqtt5_topic_aliasing_options_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_topic_aliasing_options_properties.mqtt5_topic_aliasing_options_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_topic_aliasing_options_properties.mqtt5_topic_aliasing_options_class);
 
     mqtt5_topic_aliasing_options_properties.outbound_behavior_field_id = (*env)->GetFieldID(
@@ -1902,7 +1913,7 @@ struct java_aws_mqtt5_client_properties mqtt5_client_properties;
 static void s_cache_mqtt5_client_properties(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/Mqtt5Client");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_client_properties.client_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_client_properties.client_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_client_properties.client_class);
     // Functions
     mqtt5_client_properties.client_on_websocket_handshake_id = (*env)->GetMethodID(
@@ -1926,7 +1937,7 @@ struct java_aws_mqtt5_client_operation_statistics_properties mqtt5_client_operat
 static void s_cache_mqtt5_client_operation_statistics_properties(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/Mqtt5ClientOperationStatistics");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_client_operation_statistics_properties.statistics_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_client_operation_statistics_properties.statistics_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_client_operation_statistics_properties.statistics_class);
     // Functions
     mqtt5_client_operation_statistics_properties.statistics_constructor_id =
@@ -1952,7 +1963,7 @@ struct java_aws_mqtt5_client_session_behavior_type_properties mqtt5_client_sessi
 static void s_cache_mqtt5_client_session_behavior(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/Mqtt5ClientOptions$ClientSessionBehavior");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_client_session_behavior_properties.mqtt5_client_session_behavior_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_client_session_behavior_properties.mqtt5_client_session_behavior_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_client_session_behavior_properties.mqtt5_client_session_behavior_class);
     // Functions
     mqtt5_client_session_behavior_properties.client_get_value_id = (*env)->GetMethodID(
@@ -1968,7 +1979,7 @@ static void s_cache_mqtt5_client_extended_validation_and_flow_control_options(JN
         env, "software/amazon/awssdk/crt/mqtt5/Mqtt5ClientOptions$ExtendedValidationAndFlowControlOptions");
     AWS_FATAL_ASSERT(cls);
     mqtt5_client_extended_validation_and_flow_control_options
-        .mqtt5_client_extended_validation_and_flow_control_options_class = (*env)->NewGlobalRef(env, cls);
+        .mqtt5_client_extended_validation_and_flow_control_options_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_client_extended_validation_and_flow_control_options
                          .mqtt5_client_extended_validation_and_flow_control_options_class);
     // Functions
@@ -1988,7 +1999,7 @@ static void s_cache_mqtt5_client_offline_queue_behavior_type(JNIEnv *env) {
         (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/Mqtt5ClientOptions$ClientOfflineQueueBehavior");
     AWS_FATAL_ASSERT(cls);
     mqtt5_client_offline_queue_behavior_type_properties.mqtt5_client_offline_queue_behavior_type_class =
-        (*env)->NewGlobalRef(env, cls);
+        s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(
         mqtt5_client_offline_queue_behavior_type_properties.mqtt5_client_offline_queue_behavior_type_class);
     // Functions
@@ -2005,7 +2016,7 @@ struct java_aws_mqtt5_client_jitter_mode_properties mqtt5_client_jitter_mode_pro
 static void s_cache_mqtt5_client_jitter_mode(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/io/ExponentialBackoffRetryOptions$JitterMode");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_client_jitter_mode_properties.mqtt5_client_jitter_mode_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_client_jitter_mode_properties.mqtt5_client_jitter_mode_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_client_jitter_mode_properties.mqtt5_client_jitter_mode_class);
     // Functions
     mqtt5_client_jitter_mode_properties.client_get_value_id =
@@ -2020,7 +2031,7 @@ static void s_cache_mqtt5_outbound_topic_alias_behavior_type(JNIEnv *env) {
         (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/TopicAliasingOptions$OutboundTopicAliasBehaviorType");
     AWS_FATAL_ASSERT(cls);
     mqtt5_outbound_topic_alias_behavior_type_properties.mqtt5_outbound_topic_alias_behavior_type_class =
-        (*env)->NewGlobalRef(env, cls);
+        s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(
         mqtt5_outbound_topic_alias_behavior_type_properties.mqtt5_outbound_topic_alias_behavior_type_class);
     // Functions
@@ -2039,7 +2050,7 @@ static void s_cache_mqtt5_inbound_topic_alias_behavior_type(JNIEnv *env) {
         (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/TopicAliasingOptions$InboundTopicAliasBehaviorType");
     AWS_FATAL_ASSERT(cls);
     mqtt5_inbound_topic_alias_behavior_type_properties.mqtt5_inbound_topic_alias_behavior_type_class =
-        (*env)->NewGlobalRef(env, cls);
+        s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_inbound_topic_alias_behavior_type_properties.mqtt5_inbound_topic_alias_behavior_type_class);
     // Functions
     mqtt5_inbound_topic_alias_behavior_type_properties.get_value_method_id = (*env)->GetMethodID(
@@ -2055,7 +2066,7 @@ struct java_aws_mqtt5_subscribe_packet_properties mqtt5_subscribe_packet_propert
 static void s_cache_mqtt5_subscribe_packet(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/packets/SubscribePacket");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_subscribe_packet_properties.subscribe_packet_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_subscribe_packet_properties.subscribe_packet_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_subscribe_packet_properties.subscribe_packet_class);
     // Functions
     mqtt5_subscribe_packet_properties.subscribe_subscriptions_field_id = (*env)->GetFieldID(
@@ -2074,7 +2085,7 @@ struct java_aws_mqtt5_subscription_properties mqtt5_subscription_properties;
 static void s_cache_mqtt5_subscribe_subscription(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/packets/SubscribePacket$Subscription");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_subscription_properties.subscribe_subscription_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_subscription_properties.subscribe_subscription_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_subscription_properties.subscribe_subscription_class);
 
     // Field IDs
@@ -2116,7 +2127,7 @@ struct java_aws_mqtt5_packet_qos_properties mqtt5_packet_qos_properties;
 static void s_cache_mqtt5_packet_qos(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/QOS");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_packet_qos_properties.packet_qos_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_packet_qos_properties.packet_qos_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_packet_qos_properties.packet_qos_class);
     // Functions
     mqtt5_packet_qos_properties.qos_get_value_id =
@@ -2136,7 +2147,7 @@ struct java_aws_mqtt5_retain_handling_type_properties mqtt5_retain_handling_type
 static void s_cache_mqtt5_retain_handling_type(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/packets/SubscribePacket$RetainHandlingType");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_retain_handling_type_properties.retain_handling_type_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_retain_handling_type_properties.retain_handling_type_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_retain_handling_type_properties.retain_handling_type_class);
     // Functions
     mqtt5_retain_handling_type_properties.retain_get_value_id =
@@ -2149,7 +2160,7 @@ struct java_aws_mqtt5_suback_reason_code_properties mqtt5_suback_reason_code_pro
 static void s_cache_mqtt5_suback_reason_code(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/packets/SubAckPacket$SubAckReasonCode");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_suback_reason_code_properties.reason_code_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_suback_reason_code_properties.reason_code_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_suback_reason_code_properties.reason_code_class);
     // Functions
     mqtt5_suback_reason_code_properties.reason_get_value_id =
@@ -2169,7 +2180,7 @@ struct java_aws_mqtt5_packet_suback_properties mqtt5_suback_packet_properties;
 static void s_cache_mqtt5_suback_packet(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/packets/SubAckPacket");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_suback_packet_properties.suback_packet_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_suback_packet_properties.suback_packet_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_suback_packet_properties.suback_packet_class);
     // Functions
     mqtt5_suback_packet_properties.suback_constructor_id =
@@ -2196,7 +2207,7 @@ struct java_aws_mqtt5_packet_unsubscribe_properties mqtt5_unsubscribe_packet_pro
 static void s_cache_mqtt5_unsubscribe_packet(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/packets/UnsubscribePacket");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_unsubscribe_packet_properties.unsubscribe_packet_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_unsubscribe_packet_properties.unsubscribe_packet_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_unsubscribe_packet_properties.unsubscribe_packet_class);
     // Field IDs
     mqtt5_unsubscribe_packet_properties.unsubscribe_subscriptions_field_id = (*env)->GetFieldID(
@@ -2212,7 +2223,7 @@ struct java_aws_mqtt5_packet_unsuback_properties mqtt5_unsuback_packet_propertie
 static void s_cache_mqtt5_unsuback_packet(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/packets/UnsubAckPacket");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_unsuback_packet_properties.unsuback_packet_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_unsuback_packet_properties.unsuback_packet_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_unsuback_packet_properties.unsuback_packet_class);
     // Functions
     mqtt5_unsuback_packet_properties.unsuback_constructor_id =
@@ -2239,7 +2250,7 @@ struct java_aws_mqtt5_unsuback_reason_code_properties mqtt5_unsuback_reason_code
 static void s_cache_mqtt5_unsuback_reason_code(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/packets/UnsubAckPacket$UnsubAckReasonCode");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_unsuback_reason_code_properties.reason_code_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_unsuback_reason_code_properties.reason_code_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_unsuback_reason_code_properties.reason_code_class);
     // Functions
     mqtt5_unsuback_reason_code_properties.reason_get_value_id =
@@ -2259,7 +2270,7 @@ struct java_aws_mqtt5_user_property_properties mqtt5_user_property_properties;
 static void s_cache_mqtt5_user_property(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/packets/UserProperty");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_user_property_properties.user_property_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_user_property_properties.user_property_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_user_property_properties.user_property_class);
     // Functions
     mqtt5_user_property_properties.property_constructor_id = (*env)->GetMethodID(
@@ -2279,7 +2290,7 @@ struct java_aws_mqtt5_publish_events mqtt5_publish_events_properties;
 static void s_cache_mqtt5_publish_events_properties(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/Mqtt5ClientOptions$PublishEvents");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_publish_events_properties.publish_events_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_publish_events_properties.publish_events_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_publish_events_properties.publish_events_class);
     // Functions
     mqtt5_publish_events_properties.publish_events_publish_received_id = (*env)->GetMethodID(
@@ -2295,7 +2306,7 @@ struct java_aws_mqtt5_lifecycle_events mqtt5_lifecycle_events_properties;
 static void s_cache_mqtt5_lifecycle_events_properties(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/Mqtt5ClientOptions$LifecycleEvents");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_lifecycle_events_properties.lifecycle_events_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_lifecycle_events_properties.lifecycle_events_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_lifecycle_events_properties.lifecycle_events_class);
     // Functions
     mqtt5_lifecycle_events_properties.lifecycle_attempting_connect_id = (*env)->GetMethodID(
@@ -2338,7 +2349,7 @@ struct java_aws_mqtt5_publish_result_properties mqtt5_publish_result_properties;
 static void s_cache_mqtt5_puback_result(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/PublishResult");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_publish_result_properties.result_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_publish_result_properties.result_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_publish_result_properties.result_class);
     // Functions
     mqtt5_publish_result_properties.result_constructor_id =
@@ -2357,7 +2368,7 @@ struct java_aws_mqtt5_publish_return_properties mqtt5_publish_return_properties;
 static void s_cache_mqtt5_publish_return(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/PublishReturn");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_publish_return_properties.return_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_publish_return_properties.return_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_publish_return_properties.return_class);
     // Functions
     mqtt5_publish_return_properties.return_constructor_id = (*env)->GetMethodID(
@@ -2385,7 +2396,7 @@ struct java_aws_mqtt5_on_stopped_return_properties mqtt5_on_stopped_return_prope
 static void s_cache_mqtt5_on_stopped_return(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/OnStoppedReturn");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_on_stopped_return_properties.return_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_on_stopped_return_properties.return_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_on_stopped_return_properties.return_class);
     // Functions
     mqtt5_on_stopped_return_properties.return_constructor_id =
@@ -2398,7 +2409,7 @@ struct java_aws_mqtt5_on_attempting_connect_return_properties mqtt5_on_attemptin
 static void s_cache_mqtt5_on_attempting_connect_return(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/OnAttemptingConnectReturn");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_on_attempting_connect_return_properties.return_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_on_attempting_connect_return_properties.return_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_on_attempting_connect_return_properties.return_class);
     // Functions
     mqtt5_on_attempting_connect_return_properties.return_constructor_id =
@@ -2411,7 +2422,7 @@ struct java_aws_mqtt5_on_connection_success_return_properties mqtt5_on_connectio
 static void s_cache_mqtt5_on_connection_success_return(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/OnConnectionSuccessReturn");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_on_connection_success_return_properties.return_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_on_connection_success_return_properties.return_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_on_connection_success_return_properties.return_class);
     // Functions
     mqtt5_on_connection_success_return_properties.return_constructor_id = (*env)->GetMethodID(
@@ -2428,7 +2439,7 @@ struct java_aws_mqtt5_on_connection_failure_return_properties mqtt5_on_connectio
 static void s_cache_mqtt5_on_connection_failure_return(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/OnConnectionFailureReturn");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_on_connection_failure_return_properties.return_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_on_connection_failure_return_properties.return_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_on_connection_failure_return_properties.return_class);
     // Functions
     mqtt5_on_connection_failure_return_properties.return_constructor_id = (*env)->GetMethodID(
@@ -2444,7 +2455,7 @@ struct java_aws_mqtt5_on_disconnection_return_properties mqtt5_on_disconnection_
 static void s_cache_mqtt5_on_disconnection_return(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/mqtt5/OnDisconnectionReturn");
     AWS_FATAL_ASSERT(cls);
-    mqtt5_on_disconnection_return_properties.return_class = (*env)->NewGlobalRef(env, cls);
+    mqtt5_on_disconnection_return_properties.return_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(mqtt5_on_disconnection_return_properties.return_class);
     // Functions
     mqtt5_on_disconnection_return_properties.return_constructor_id = (*env)->GetMethodID(
@@ -2460,7 +2471,7 @@ struct java_boxed_integer_properties boxed_integer_properties;
 static void s_cache_boxed_integer(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "java/lang/Integer");
     AWS_FATAL_ASSERT(cls);
-    boxed_integer_properties.integer_class = (*env)->NewGlobalRef(env, cls);
+    boxed_integer_properties.integer_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(boxed_integer_properties.integer_class);
     // functions
     boxed_integer_properties.integer_constructor_id =
@@ -2476,7 +2487,7 @@ struct java_boxed_boolean_properties boxed_boolean_properties;
 static void s_cache_boxed_boolean(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "java/lang/Boolean");
     AWS_FATAL_ASSERT(cls);
-    boxed_boolean_properties.boolean_class = (*env)->NewGlobalRef(env, cls);
+    boxed_boolean_properties.boolean_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(boxed_boolean_properties.boolean_class);
     // functions
     boxed_boolean_properties.boolean_constructor_id =
@@ -2492,7 +2503,7 @@ struct java_boxed_list_properties boxed_list_properties;
 static void s_cache_boxed_list(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "java/util/List");
     AWS_FATAL_ASSERT(cls);
-    boxed_list_properties.list_class = (*env)->NewGlobalRef(env, cls);
+    boxed_list_properties.list_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(boxed_list_properties.list_class);
     // functions
     boxed_list_properties.list_size_id = (*env)->GetMethodID(env, boxed_list_properties.list_class, "size", "()I");
@@ -2510,7 +2521,7 @@ struct java_boxed_array_list_properties boxed_array_list_properties;
 static void s_cache_boxed_array_list(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "java/util/ArrayList");
     AWS_FATAL_ASSERT(cls);
-    boxed_array_list_properties.list_class = (*env)->NewGlobalRef(env, cls);
+    boxed_array_list_properties.list_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(boxed_array_list_properties.list_class);
     // functions
     boxed_array_list_properties.list_constructor_id =
@@ -2545,7 +2556,8 @@ struct java_s3express_credentials_properties_properties s3express_credentials_pr
 static void s_cache_s3express_credentials_properties_properties(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/s3/S3ExpressCredentialsProperties");
     AWS_FATAL_ASSERT(cls);
-    s3express_credentials_properties_properties.s3express_credentials_properties_class = (*env)->NewGlobalRef(env, cls);
+    s3express_credentials_properties_properties.s3express_credentials_properties_class =
+        s_new_cached_global_ref(env, cls);
 
     s3express_credentials_properties_properties.constructor_method_id = (*env)->GetMethodID(
         env, s3express_credentials_properties_properties.s3express_credentials_properties_class, "<init>", "()V");
@@ -2583,7 +2595,7 @@ static void s_cache_response_path_properties(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/iot/ResponsePath");
     AWS_FATAL_ASSERT(cls);
 
-    response_path_properties.response_path_class = (*env)->NewGlobalRef(env, cls);
+    response_path_properties.response_path_class = s_new_cached_global_ref(env, cls);
 
     response_path_properties.response_topic_field_id =
         (*env)->GetFieldID(env, cls, "responseTopic", "Ljava/lang/String;");
@@ -2600,7 +2612,7 @@ static void s_cache_request_response_operation_properties(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/iot/RequestResponseOperation");
     AWS_FATAL_ASSERT(cls);
 
-    request_response_operation_properties.request_response_operation_class = (*env)->NewGlobalRef(env, cls);
+    request_response_operation_properties.request_response_operation_class = s_new_cached_global_ref(env, cls);
 
     request_response_operation_properties.response_paths_field_id =
         (*env)->GetFieldID(env, cls, "responsePaths", "Ljava/util/ArrayList;");
@@ -2628,7 +2640,7 @@ static void s_cache_mqtt_request_response_properties(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/iot/MqttRequestResponse");
     AWS_FATAL_ASSERT(cls);
 
-    mqtt_request_response_properties.mqtt_request_response_class = (*env)->NewGlobalRef(env, cls);
+    mqtt_request_response_properties.mqtt_request_response_class = s_new_cached_global_ref(env, cls);
 
     mqtt_request_response_properties.constructor_method_id =
         (*env)->GetMethodID(env, mqtt_request_response_properties.mqtt_request_response_class, "<init>", "()V");
@@ -2646,7 +2658,7 @@ static void s_cache_incoming_publish_event_properties(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/iot/IncomingPublishEvent");
     AWS_FATAL_ASSERT(cls);
 
-    incoming_publish_event_properties.incoming_publish_event_class = (*env)->NewGlobalRef(env, cls);
+    incoming_publish_event_properties.incoming_publish_event_class = s_new_cached_global_ref(env, cls);
 
     incoming_publish_event_properties.constructor_method_id = (*env)->GetMethodID(
         env, incoming_publish_event_properties.incoming_publish_event_class, "<init>", "([BLjava/lang/String;)V");
@@ -2672,7 +2684,7 @@ static void s_cache_subscription_status_event_type_properties(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/iot/SubscriptionStatusEventType");
     AWS_FATAL_ASSERT(cls);
 
-    subscription_status_event_type_properties.subscription_status_event_type_class = (*env)->NewGlobalRef(env, cls);
+    subscription_status_event_type_properties.subscription_status_event_type_class = s_new_cached_global_ref(env, cls);
 
     subscription_status_event_type_properties.get_enum_value_from_integer_method_id = (*env)->GetStaticMethodID(
         env,
@@ -2688,7 +2700,7 @@ static void s_cache_subscription_status_event_properties(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/iot/SubscriptionStatusEvent");
     AWS_FATAL_ASSERT(cls);
 
-    subscription_status_event_properties.subscription_status_event_class = (*env)->NewGlobalRef(env, cls);
+    subscription_status_event_properties.subscription_status_event_class = s_new_cached_global_ref(env, cls);
 
     subscription_status_event_properties.constructor_method_id = (*env)->GetMethodID(
         env,
@@ -2704,7 +2716,7 @@ static void s_cache_streaming_operation_options_properties(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/iot/StreamingOperationOptions");
     AWS_FATAL_ASSERT(cls);
 
-    streaming_operation_options_properties.streaming_operation_options_class = (*env)->NewGlobalRef(env, cls);
+    streaming_operation_options_properties.streaming_operation_options_class = s_new_cached_global_ref(env, cls);
 
     streaming_operation_options_properties.topic_field_id = (*env)->GetFieldID(env, cls, "topic", "Ljava/lang/String;");
     AWS_FATAL_ASSERT(streaming_operation_options_properties.topic_field_id);
@@ -2724,7 +2736,7 @@ static void s_cache_consumer_properties(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "java/util/function/Consumer");
     AWS_FATAL_ASSERT(cls);
 
-    consumer_properties.consumer_class = (*env)->NewGlobalRef(env, cls);
+    consumer_properties.consumer_class = s_new_cached_global_ref(env, cls);
 
     consumer_properties.accept_method_id =
         (*env)->GetMethodID(env, consumer_properties.consumer_class, "accept", "(Ljava/lang/Object;)V");
@@ -2736,7 +2748,7 @@ struct java_cognito_login_token_source_properties cognito_login_token_source_pro
 static void s_cache_cognito_login_token_source(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/auth/credentials/CognitoLoginTokenSource");
     AWS_FATAL_ASSERT(cls);
-    cognito_login_token_source_properties.cognito_login_token_source_class = (*env)->NewGlobalRef(env, cls);
+    cognito_login_token_source_properties.cognito_login_token_source_class = s_new_cached_global_ref(env, cls);
 
     cognito_login_token_source_properties.start_login_token_fetch_method_id =
         (*env)->GetMethodID(env, cls, "startLoginTokenFetch", "(Ljava/util/concurrent/CompletableFuture;)V");
@@ -2748,7 +2760,7 @@ struct java_cognito_credentials_provider_properties cognito_credentials_provider
 static void s_cache_cognito_credentials_provider(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/auth/credentials/CognitoCredentialsProvider");
     AWS_FATAL_ASSERT(cls);
-    cognito_credentials_provider_properties.cognito_credentials_provider_class = (*env)->NewGlobalRef(env, cls);
+    cognito_credentials_provider_properties.cognito_credentials_provider_class = s_new_cached_global_ref(env, cls);
 
     cognito_credentials_provider_properties.create_chained_future_method_id = (*env)->GetStaticMethodID(
         env,
@@ -2763,7 +2775,7 @@ struct java_aws_iot_metrics_properties aws_iot_metrics_properties;
 static void s_cache_aws_iot_metrics(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/iot/AWSIoTMetrics");
     AWS_FATAL_ASSERT(cls);
-    aws_iot_metrics_properties.aws_iot_metrics_class = (*env)->NewGlobalRef(env, cls);
+    aws_iot_metrics_properties.aws_iot_metrics_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(aws_iot_metrics_properties.aws_iot_metrics_class);
 
     aws_iot_metrics_properties.library_name_field_id =
@@ -2780,7 +2792,7 @@ struct java_iot_metrics_metadata_properties iot_metrics_metadata_properties;
 static void s_cache_iot_metrics_metadata(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "software/amazon/awssdk/crt/iot/IoTMetricsMetadata");
     AWS_FATAL_ASSERT(cls);
-    iot_metrics_metadata_properties.iot_metrics_metadata_class = (*env)->NewGlobalRef(env, cls);
+    iot_metrics_metadata_properties.iot_metrics_metadata_class = s_new_cached_global_ref(env, cls);
     AWS_FATAL_ASSERT(iot_metrics_metadata_properties.iot_metrics_metadata_class);
 
     iot_metrics_metadata_properties.key_field_id = (*env)->GetFieldID(
@@ -2920,4 +2932,11 @@ static aws_thread_once s_cache_once_init = AWS_THREAD_ONCE_STATIC_INIT;
 
 void aws_cache_jni_ids(JNIEnv *env) {
     aws_thread_call_once(&s_cache_once_init, s_cache_java_class_ids, (void *)env);
+}
+
+void aws_uncache_jni_ids(JNIEnv *env) {
+    for (size_t i = 0; i < s_cached_global_ref_count; ++i) {
+        (*env)->DeleteGlobalRef(env, s_cached_global_refs[i]);
+    }
+    s_cached_global_ref_count = 0;
 }

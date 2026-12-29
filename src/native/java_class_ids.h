@@ -1179,4 +1179,10 @@ extern struct java_iot_metrics_metadata_properties iot_metrics_metadata_properti
  */
 void aws_cache_jni_ids(JNIEnv *env);
 
+/*
+ * Deletes the global refs cached by aws_cache_jni_ids(), so the class loader that loaded the CRT can be collected.
+ * The cache is not rebuilt; call only once the CRT will not be used again.
+ */
+void aws_uncache_jni_ids(JNIEnv *env);
+
 #endif /* AWS_JNI_CRT_JAVA_CLASS_IDS_H */

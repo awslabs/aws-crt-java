@@ -725,6 +725,13 @@ void JNICALL Java_software_amazon_awssdk_crt_CRT_onJvmShutdown(JNIEnv *env, jcla
 }
 
 JNIEXPORT
+void JNICALL Java_software_amazon_awssdk_crt_CRT_releaseJniCache(JNIEnv *env, jclass jni_crt_class) {
+    (void)jni_crt_class;
+
+    aws_uncache_jni_ids(env);
+}
+
+JNIEXPORT
 jint JNICALL Java_software_amazon_awssdk_crt_CRT_awsLastError(JNIEnv *env, jclass jni_crt_class) {
     (void)env;
     (void)jni_crt_class;

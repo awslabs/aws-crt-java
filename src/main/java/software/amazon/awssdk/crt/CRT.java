@@ -32,6 +32,8 @@ public final class CRT {
     public static final int AWS_CRT_SUCCESS = 0;
     private static CrtPlatform s_platform;
     private static final Throwable s_loadFailure;
+    private static Thread s_shutdownHook;
+    private static boolean s_releaseJniCacheOnShutdown;
 
     static {
         // The static initializer must never throw. If native load or init fails, capture
@@ -68,13 +70,14 @@ public final class CRT {
             boolean strictShutdown = System.getProperty("aws.crt.strictshutdown") != null;
             awsCrtInit(memoryTracingLevel, debugWait, strictShutdown);
 
-            Runtime.getRuntime().addShutdownHook(new Thread()
+            s_shutdownHook = new Thread()
             {
                 public void run()
                 {
                     CRT.releaseShutdownRef();
                 }
-            });
+            };
+            Runtime.getRuntime().addShutdownHook(s_shutdownHook);
 
             try {
                 Log.initLoggingFromSystemProperties();
@@ -464,6 +467,7 @@ public final class CRT {
      */
     public static void releaseShutdownRef() {
         boolean invoke_native_shutdown = false;
+        boolean releaseJniCache = false;
         synchronized(CRT.class) {
             if (shutdownRefCount <= 0) {
                 throw new CrtRuntimeException("Cannot release CRT shutdown when ref count is non-positive");
@@ -472,6 +476,7 @@ public final class CRT {
             --shutdownRefCount;
             if (shutdownRefCount == 0) {
                 invoke_native_shutdown = true;
+                releaseJniCache = s_releaseJniCacheOnShutdown;
             }
         }
 
@@ -480,7 +485,31 @@ public final class CRT {
             ClientBootstrap.closeStaticDefault();
             EventLoopGroup.closeStaticDefault();
             HostResolver.closeStaticDefault();
+            if (releaseJniCache) {
+                releaseJniCache();
+            }
         }
+    }
+
+    /**
+     * Public API for applications whose class loader is discarded while the JVM keeps running, such as a web
+     * application being undeployed.  Removes the JVM shutdown hook registered by the CRT and releases the shutdown
+     * reference it holds, so that the class loader that loaded the CRT can be garbage collected.  Call it once, after
+     * every CRT resource has been closed, as the last use of the CRT from that class loader.  If references taken with
+     * `acquireShutdownRef()` are still held, the CRT shuts down when the last of them is released.
+     */
+    public static void releaseShutdownHook() {
+        synchronized(CRT.class) {
+            if (s_shutdownHook == null) {
+                return;
+            }
+            Runtime.getRuntime().removeShutdownHook(s_shutdownHook);
+            s_shutdownHook = null;
+            s_releaseJniCacheOnShutdown = true;
+        }
+
+        CrtResource.waitForNoResources();
+        releaseShutdownRef();
     }
 
     // Called internally when bootstrapping the CRT, allows native code to do any
@@ -562,5 +591,7 @@ public final class CRT {
     private static native void nativeCheckJniExceptionContract(boolean clearException);
 
     private static native void onJvmShutdown();
+
+    private static native void releaseJniCache();
 
 };
